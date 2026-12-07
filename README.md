@@ -31,12 +31,25 @@ no build step and no `tsx`.
 
 ```
 apps/api/src/contract.ts              Appendix A schema, validateKit, toAppendixA
-apps/api/src/pipeline/                pure stages: allocateSchedule, checkCoverage, normalizeInput
+apps/api/src/pipeline/                every stage, and runPipeline which runs them in order
 apps/api/src/retrieval/               fetchPage, crawlSite, rank, search
+apps/api/src/llm/                     Gemini client with Groq fallback, answer cache, JSON repair
+apps/api/src/cli/evaluate.ts          npm run evaluate (H4 batch entry)
 apps/api/src/dev/crawl.ts             H2 demo script
+apps/api/src/dev/generate.ts          one kit from one JD (H3 demo)
 ```
 
 ## Status
+
+**Where it stands (2026-12-07):** H1–H4 are built and on `main`, so the mandatory batch contract
+exists. Next is H5, the API and a read-only web page.
+
+Still open before H4 counts as proven:
+
+- No kit has been generated against the real model yet. Every test runs offline.
+- The plan's H4 demo has not been run: five cases, including a localhost one and a dead one, in
+  under 15 minutes from a clean clone.
+- The Appendix A and Appendix B output shapes are provisional until checked against the brief.
 
 **H1 — contract and pure core: done.**
 
