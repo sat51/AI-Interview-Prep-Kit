@@ -8,7 +8,9 @@
   "scripts": {
     "test": "node --test 'apps/**/*.test.ts'",
     "typecheck": "tsc -p tsconfig.json",
-    "crawl": "node apps/api/src/dev/crawl.ts"
+    "crawl": "node apps/api/src/dev/crawl.ts",
+    "generate": "node apps/api/src/dev/generate.ts",
+    "evaluate": "node apps/api/src/cli/evaluate.ts"
   },
   "devDependencies": {
     "@types/node": "^24.3.0",

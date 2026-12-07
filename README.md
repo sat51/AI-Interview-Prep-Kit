@@ -22,12 +22,16 @@ no build step and no `tsx`.
 | `TAVILY_API_KEY` | Search. Free, no card, 1,000 credits a month, one per kit. | unset — falls back to a keyless DuckDuckGo scrape |
 | `ALLOW_PRIVATE_HOSTS` | Batch cases served from localhost. Never set in production. | `false` |
 | `RUN_SEARCH` | Makes `npm run crawl` also run the discussion search. | `false` |
+| `GEMINI_API_KEY` | API key for Gemini (`gemini-3.8-flash`, free tier). | unset |
+| `LLM_FALLBACK_PROVIDER` | Set to `groq` to fall back to Groq when Gemini fails. | unset — Gemini failure is `MODEL_UNAVAILABLE` |
+| `GROQ_API_KEY` | API key for the Groq fallback (`openai/gpt-oss-120b`). | unset |
+| `LLM_CACHE_DIR` | Where valid model answers are saved, so a repeated prompt costs no quota. Delete it to force fresh answers. | `.llm-cache/` |
 
 ## Layout
 
 ```
 apps/api/src/contract.ts              Appendix A schema, validateKit, toAppendixA
-apps/api/src/pipeline/                pure stages: allocateSchedule, checkCoverage
+apps/api/src/pipeline/                pure stages: allocateSchedule, checkCoverage, normalizeInput
 apps/api/src/retrieval/               fetchPage, crawlSite, rank, search
 apps/api/src/dev/crawl.ts             H2 demo script
 ```
@@ -50,16 +54,73 @@ apps/api/src/dev/crawl.ts             H2 demo script
 - `rank` — the plan §3 scoring function, over a vocabulary rather than a list of guessed paths.
 - `search` — Tavily when a key is present, keyless DuckDuckGo otherwise.
 
-29 tests, all offline: the private-address table, the HTML parser, ranking, robots parsing, and
-the fetch limits against a local server.
+**H3 — generation: done.**
+
+- `normalizeInput` — validation and canonicalization of input.
+- `llm/client` — Gemini REST API client with queueing, backoff, JSON repair, and a disk cache of
+  answers that passed their schema.
+- `extractRequirements` — requirement extraction with anti-invention guard.
+- `summariseCompany` — company brief synthesis with honest degraded states.
+- `deriveInterviewShape` — extraction of interview stages from hiring process pages.
+- `planQuestionBatches` — deterministic batch planning without LLM calls.
+- `generateQuestions` — question generation with 3-pass coverage loop and fallback.
+- `generateFlashcards` — flashcard generation with graceful code fallback from questions.
+- `runPipeline` — orchestrator for stages 1-13. Fills `source.company_name` from the site and
+  `coverage` from the real passes run.
+
+**H4 — batch CLI: done.**
+
+- `apps/api/src/cli/evaluate.ts` — batch runner, two cases at a time.
+- Writes a JSON array to `evaluation-results.json` (or the second argument): `{ id, status: "ok", kit }`
+  or `{ id, status: "failed", error, message }`. Progress goes to stderr.
+- Failure codes: `BAD_CASE_INPUT`, `TIMEOUT` (170s per case), `EXTRACTION_FAILED`,
+  `MODEL_UNAVAILABLE`, `INTERNAL_ERROR`. A repeated case id gets a `-2` suffix.
+- Honours `ALLOW_PRIVATE_HOSTS=true` for cases served from localhost.
+- Gemini failure falls back to Groq when configured. Retries follow plan §4: five attempts, and
+  only 429, 5xx and network errors are retried.
+- Not yet run end to end against a real model.
+
+## Generate Kit
+```
+npm run generate -- <jd-file> <url> <days>
+```
+
+## Evaluate Batch
+```
+npm run evaluate -- <cases-file.json> [output.json]
+```
+
+55 tests, all offline: the private-address table, the HTML parser, ranking, robots parsing, the
+fetch limits against a local server, the pipeline stages, the batch failure codes, the LLM fallback,
+the schema sent to Gemini, the answer cache, the company name and coverage.
 
 Verified live: `gitlab.com` → `about.gitlab.com/jobs/`, `posthog.com` → `posthog.com/careers`,
 a nonexistent domain → `COMPANY_UNREACHABLE` with both the https and http attempts logged.
 
-Not yet built: generation (H3), batch CLI (H4), API and UI (H5–H7). Mongo is deliberately absent —
+Not yet built: API and UI (H5–H7). Mongo is deliberately absent —
 nothing so far needs it, so it lands with the API in H5.
 
 ## Decisions and stated ceilings
+
+**The Appendix B output shape is provisional**, for the same reason as Appendix A below. Reconcile
+it against the brief; `evaluate.ts` is the only file that produces it.
+
+**The Groq fallback is slow.** The plan named `groq/compound`, which Groq shut down on
+2026-09-21 (console.groq.com/docs/deprecations). The replacement, `openai/gpt-oss-120b`, has an 8K
+tokens-per-minute free limit, so a fallback kit may hit the 170s case deadline. It still beats failing.
+
+**The model is `gemini-3.8-flash`.** The code had `gemini-2.0-flash`, which Google shut down on
+2026-06-01. 2.5 Flash is now limited to existing users, and Google points new projects at 3.8 Flash
+(ai.google.dev/gemini-api/docs/deprecations). Its free tier is confirmed on the pricing page; its
+exact free requests-per-minute is shown only in each account's AI Studio, so the queue still
+assumes the plan's 10.
+
+**The company name comes from the site's title** when a part of the title names the domain
+("GitLab: The DevSecOps Platform" gives "GitLab"), else from the domain ("acme.io" gives "Acme").
+No URL gives "Unknown company". Country domains like `acme.co.uk` come out wrong ("Co").
+
+**A timed-out case keeps running in the background** and still uses the shared model queue until
+the batch exits. Fixing it means passing a cancel signal through the pipeline.
 
 **Appendix A field names are provisional.** The assessment brief was not available when this was
 written, so `contract.ts` uses the field names quoted in the plan. Reconcile it against Appendix A
