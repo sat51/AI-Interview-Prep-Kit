@@ -41,8 +41,9 @@ apps/api/src/dev/generate.ts          one kit from one JD (H3 demo)
 
 ## Status
 
-**Where it stands (2026-12-07):** H1–H4 are built and on `main`, so the mandatory batch contract
-exists. Next is H5, the API and a read-only web page.
+**Where it stands (2026-12-14):** H1–H4 are built, so the mandatory batch contract exists. Question
+prompts now carry requirement ids and company research, and the company brief uses whatever sources
+were found. Next is a real run with a Gemini key, then H5, the API and a read-only web page.
 
 Still open before H4 counts as proven:
 
@@ -73,10 +74,14 @@ Still open before H4 counts as proven:
 - `llm/client` — Gemini REST API client with queueing, backoff, JSON repair, and a disk cache of
   answers that passed their schema.
 - `extractRequirements` — requirement extraction with anti-invention guard.
-- `summariseCompany` — company brief synthesis with honest degraded states.
+- `summariseCompany` — summarises whichever of the about page, hiring page and discussion were found,
+  and notes what was missing. Nothing found means no model call; a model failure falls back to page
+  titles instead of failing the kit.
 - `deriveInterviewShape` — extraction of interview stages from hiring process pages.
 - `planQuestionBatches` — deterministic batch planning without LLM calls.
-- `generateQuestions` — question generation with 3-pass coverage loop and fallback.
+- `generateQuestions` — question generation with 3-pass coverage loop and fallback. Prompts list each
+  requirement with its id, so the model can tag what a question covers. Company-fit prompts also get
+  the company research (brief, about page, hiring page, discussion), or are told there is none.
 - `generateFlashcards` — flashcard generation with graceful code fallback from questions.
 - `runPipeline` — orchestrator for stages 1-13. Fills `source.company_name` from the site and
   `coverage` from the real passes run.
@@ -103,9 +108,10 @@ npm run generate -- <jd-file> <url> <days>
 npm run evaluate -- <cases-file.json> [output.json]
 ```
 
-55 tests, all offline: the private-address table, the HTML parser, ranking, robots parsing, the
+59 tests, all offline: the private-address table, the HTML parser, ranking, robots parsing, the
 fetch limits against a local server, the pipeline stages, the batch failure codes, the LLM fallback,
-the schema sent to Gemini, the answer cache, the company name and coverage.
+the schema sent to Gemini, the answer cache, the company name, coverage, the question prompts, and one full pipeline run against
+a local site and a stubbed model.
 
 Verified live: `gitlab.com` → `about.gitlab.com/jobs/`, `posthog.com` → `posthog.com/careers`,
 a nonexistent domain → `COMPANY_UNREACHABLE` with both the https and http attempts logged.

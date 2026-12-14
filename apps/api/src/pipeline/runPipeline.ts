@@ -1,10 +1,10 @@
 import { z } from "zod";
 import { normalizeInput } from "./normalizeInput.ts";
-import { fetchPage } from "../retrieval/fetchPage.ts";
+import { type Page } from "../retrieval/fetchPage.ts";
 import { crawlSite } from "../retrieval/crawlSite.ts";
-import { searchDiscussion } from "../retrieval/search.ts";
+import { searchDiscussion, type Snippet } from "../retrieval/search.ts";
 import { extractRequirements } from "./extractRequirements.ts";
-import { summariseCompany } from "./summariseCompany.ts";
+import { summariseCompany, type CompanyBrief } from "./summariseCompany.ts";
 import { deriveInterviewShape } from "./deriveInterviewShape.ts";
 import { planQuestionBatches } from "./planQuestionBatches.ts";
 import { generateQuestions } from "./generateQuestions.ts";
@@ -88,7 +88,13 @@ export async function runPipeline(
 
   // 4. Generation
   const batches = planQuestionBatches(role.requirements, role.seniority, shape);
-  const { questions, id_seq, passes } = await generateQuestions(role.requirements, batches, 1);
+  const { questions, id_seq, passes } = await generateQuestions(
+    role.requirements,
+    batches,
+    1,
+    undefined,
+    companyResearch(companyName(finalUrl, siteTitle), brief, about, hiring, snippets),
+  );
   const { flashcards } = await generateFlashcards(role.requirements, questions, id_seq);
 
   // 5. Schedule & Validation
@@ -111,6 +117,26 @@ export async function runPipeline(
   };
 
   return validateKit(draft);
+}
+
+/**
+ * What the company-fit prompts get to work from: the brief plus the sources behind it.
+ * Empty when retrieval found nothing.
+ */
+export function companyResearch(
+  name: string,
+  brief: CompanyBrief,
+  about: Page | null,
+  hiring: Page | null,
+  snippets: Snippet[],
+): string {
+  const found = [
+    about?.text && `About page: ${about.text.slice(0, 4000)}`,
+    hiring?.text && `Hiring page: ${hiring.text.slice(0, 4000)}`,
+    snippets.length > 0 &&
+      `Public discussion:\n${snippets.map((s) => `- ${s.title}: ${s.content}`.slice(0, 500)).join("\n")}`,
+  ].filter(Boolean);
+  return found.length ? [`Company: ${name}`, `Brief: ${brief.summary}`, ...found].join("\n\n") : "";
 }
 
 /** Plan §6: what was covered, which nice-to-haves stayed uncovered, and which questions code wrote. */
